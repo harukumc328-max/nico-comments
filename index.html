@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>コメントスクリーン</title>
+<style>
+  :root { --accent:#2f7cf6; --bg:#f6f7f9; --ink:#1d2330; --muted:#6b7280; --line:#e3e6eb; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif; color:var(--ink); }
+  body { background:var(--bg); }
+  .hidden { display:none !important; }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:#fff; border-radius:8px; padding:8px 14px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text], textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:10px; width:100%; background:#fff; }
+
+  /* ---------- ホーム ---------- */
+  #home { max-width:640px; margin:0 auto; padding:40px 20px; }
+  #home h1 { font-size:24px; margin:0 0 6px; }
+  #home p { color:var(--muted); line-height:1.7; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px; margin:16px 0; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .linkrow { display:flex; gap:8px; align-items:center; margin:8px 0; }
+  .linkrow input { flex:1; font-size:13px; padding:8px; }
+  .warn { background:#fff6e5; border:1px solid #f3d398; color:#7a5200; border-radius:10px; padding:12px 14px; font-size:14px; line-height:1.6; }
+
+  /* ---------- 参加者 ---------- */
+  #post { max-width:520px; margin:0 auto; padding:28px 18px; }
+  #post h1 { font-size:20px; margin:0 0 4px; }
+  #post .sub { color:var(--muted); font-size:14px; margin:0 0 18px; }
+  #msg { height:88px; resize:none; font-size:17px; }
+  .counter { text-align:right; color:var(--muted); font-size:12px; margin-top:4px; }
+  .opts { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:14px 0; }
+  .chip { width:30px; height:30px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px var(--line); padding:0; }
+  .chip.sel { box-shadow:0 0 0 3px var(--accent); }
+  .sizes button { padding:6px 10px; font-size:13px; }
+  .sizes button.sel { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #send { width:100%; padding:13px; font-size:17px; }
+  #postStatus { margin-top:12px; font-size:14px; min-height:20px; color:var(--muted); }
+  #history { margin-top:18px; font-size:13px; color:var(--muted); }
+  #history div { padding:6px 0; border-top:1px solid var(--line); word-break:break-all; }
+
+  /* ---------- 発表画面 ---------- */
+  body.screen { background:#000; overflow:hidden; }
+  body.screen.bg-green { background:#00ff00; }
+  body.screen.bg-transparent { background:transparent; }
+  #stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  #slideBox { display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
+  #slideBox img { max-width:100%; max-height:100%; object-fit:contain; }
+  #slideBox canvas { display:block; }
+  #emptyHint { color:#aaa; text-align:center; line-height:1.9; font-size:18px; }
+  body.bg-green #emptyHint, body.bg-transparent #emptyHint { display:none; }
+  #layer { position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+  .cm { position:absolute; left:0; white-space:pre; font-weight:800; line-height:1.15;
+        color:#fff; will-change:transform;
+        text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 0 6px rgba(0,0,0,.6); }
+  #pageNo { position:fixed; right:18px; bottom:14px; color:#fff; background:rgba(0,0,0,.55); padding:4px 10px; border-radius:6px; font-size:14px; opacity:0; transition:opacity .3s; pointer-events:none; }
+  #pageNo.show { opacity:1; }
+  #gear { position:fixed; top:12px; right:12px; z-index:20; background:rgba(20,20,20,.75); color:#fff; border:none; border-radius:10px; padding:8px 12px; transition:opacity .3s; }
+  body.idle #gear { opacity:0; }
+  #conn { position:fixed; top:14px; left:14px; z-index:20; font-size:12px; color:#fff; background:rgba(20,20,20,.7); padding:4px 10px; border-radius:20px; transition:opacity .3s; }
+  body.idle #conn { opacity:0; }
+  #conn .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#aaa; margin-right:6px; }
+  #conn.on .dot { background:#34d058; } #conn.off .dot { background:#f05252; }
+  body.clean #gear, body.clean #conn, body.clean #panel, body.clean #pageNo { display:none !important; }
+
+  #panel { position:fixed; top:0; right:0; bottom:0; width:360px; max-width:92vw; z-index:30; background:#fff; color:var(--ink);
+           box-shadow:-8px 0 30px rgba(0,0,0,.35); overflow-y:auto; padding:18px; transform:translateX(105%); transition:transform .25s; }
+  #panel.open { transform:none; }
+  #panel h2 { font-size:16px; margin:0 0 12px; display:flex; justify-content:space-between; align-items:center; }
+  #panel h3 { font-size:13px; color:var(--muted); margin:18px 0 8px; font-weight:600; }
+  #panel .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  #panel .row button { padding:6px 10px; font-size:13px; }
+  #panel .row button.sel { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #panel label.rng { display:flex; align-items:center; gap:10px; font-size:13px; margin:6px 0; }
+  #panel label.rng span { width:84px; flex:none; }
+  #panel label.rng input { flex:1; }
+  #panel .small { font-size:12px; color:var(--muted); line-height:1.6; }
+  #log { max-height:220px; overflow-y:auto; font-size:13px; border:1px solid var(--line); border-radius:8px; }
+  #log div { padding:6px 8px; border-bottom:1px solid var(--line); word-break:break-all; }
+  #log div:last-child { border-bottom:none; }
+  #log .ng { color:#b91c1c; text-decoration:line-through; }
+  .keys { font-size:12px; color:var(--muted); line-height:1.8; }
+  kbd { background:#f1f3f5; border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:11px; }
+</style>
+</head>
+<body>
+
+<!-- ホーム：ルームを作る -->
+<section id="home" class="hidden">
+  <h1>コメントスクリーン</h1>
+  <p>Zoomで画面共有中のスライドに、参加者からの匿名コメントをニコニコ動画のように流します。</p>
+  <div id="fileWarn" class="warn hidden">このファイルはパソコン上で直接開かれています。発表画面はこのままでも使えますが、<b>参加者用リンクを使うには、このファイルをGitHub Pagesなどにアップロードし、そのURLから開き直してください。</b></div>
+  <div class="card">
+    <h2>1. ルームを作る</h2>
+    <button class="primary" id="newRoom">新しいルームを作る</button>
+    <div class="linkrow" style="margin-top:12px">
+      <input type="text" id="roomInput" placeholder="既存のルーム名を入力（任意）">
+      <button id="useRoom">使う</button>
+    </div>
+  </div>
+  <div class="card hidden" id="links">
+    <h2>2. リンク</h2>
+    <div class="small" style="font-size:13px;color:var(--muted)">参加者用（Zoomのチャットに貼る）</div>
+    <div class="linkrow"><input type="text" id="lnkPost" readonly><button data-copy="lnkPost">コピー</button></div>
+    <div class="small" style="font-size:13px;color:var(--muted);margin-top:10px">発表画面（スライドを読み込み、全画面にして共有する）</div>
+    <div class="linkrow"><input type="text" id="lnkScreen" readonly><a id="openScreen" target="_blank"><button class="primary">開く</button></a></div>
+    <div class="small" style="font-size:13px;color:var(--muted);margin-top:10px">OBS用（背景が透明でコメントだけ表示。PowerPointの画面に重ねる）</div>
+    <div class="linkrow"><input type="text" id="lnkObs" readonly><button data-copy="lnkObs">コピー</button></div>
+  </div>
+</section>
+
+<!-- 参加者：投稿画面 -->
+<section id="post" class="hidden">
+  <h1>コメントを送る</h1>
+  <p class="sub">名前は表示されません。送ったコメントは発表画面に流れます。</p>
+  <textarea id="msg" maxlength="50" placeholder="コメントを入力（50文字まで）"></textarea>
+  <div class="counter"><span id="cnt">0</span>/50</div>
+  <div class="opts" id="colors"></div>
+  <div class="opts sizes" id="sizes">
+    <button data-s="s">小</button><button data-s="m" class="sel">中</button><button data-s="l">大</button>
+  </div>
+  <button class="primary" id="send">送信</button>
+  <div id="postStatus"></div>
+  <div id="history"></div>
+</section>
+
+<!-- 発表画面 -->
+<section id="screen" class="hidden">
+  <div id="stage"><div id="slideBox"><div id="emptyHint">右上の ⚙ から PDF またはスライド画像を読み込んでください<br><span style="font-size:14px">PowerPoint → ファイル → エクスポート → PDF</span></div></div></div>
+  <div id="layer"></div>
+  <div id="pageNo"></div>
+  <div id="conn"><span class="dot"></span><span id="connText">接続中…</span></div>
+  <button id="gear" title="設定 (Hキー)">⚙ 設定</button>
+  <aside id="panel">
+    <h2>設定 <button id="closePanel" style="padding:4px 10px">閉じる</button></h2>
+
+    <h3>参加者用リンク</h3>
+    <div class="linkrow"><input type="text" id="lnkPost2" readonly><button data-copy="lnkPost2">コピー</button></div>
+
+    <h3>背景</h3>
+    <div class="row">
+      <button id="btnPdf">PDFを読み込む</button>
+      <button id="btnImg">画像を読み込む</button>
+    </div>
+    <div class="row" style="margin-top:8px" id="bgModes">
+      <button data-bg="black" class="sel">黒</button>
+      <button data-bg="green">グリーンバック</button>
+      <button data-bg="transparent">透明（OBS用）</button>
+    </div>
+    <input type="file" id="filePdf" accept="application/pdf" class="hidden">
+    <input type="file" id="fileImg" accept="image/*" multiple class="hidden">
+    <div class="small" id="slideInfo" style="margin-top:6px"></div>
+
+    <h3>コメント</h3>
+    <label class="rng"><span>流れる時間</span><input type="range" id="dur" min="3" max="12" step="0.5" value="6"><b id="durV">6秒</b></label>
+    <label class="rng"><span>文字の大きさ</span><input type="range" id="fsz" min="3" max="10" step="0.5" value="5.5"><b id="fszV">5.5</b></label>
+    <label class="rng"><span>不透明度</span><input type="range" id="opa" min="0.2" max="1" step="0.05" value="1"><b id="opaV">100%</b></label>
+    <div class="row" style="margin-top:6px">
+      <button id="toggleShow">コメント非表示</button>
+      <button id="clearAll">画面のコメントを消す</button>
+    </div>
+
+    <h3>NGワード（カンマ区切り）</h3>
+    <input type="text" id="ngInput" placeholder="例：死ね,バカ">
+
+    <h3>テスト投稿</h3>
+    <div class="linkrow"><input type="text" id="testMsg" placeholder="テストコメント" maxlength="50"><button id="testSend">送信</button></div>
+
+    <h3>届いたコメント</h3>
+    <div id="log"><div class="small">まだありません</div></div>
+
+    <h3>操作</h3>
+    <div class="row"><button class="primary" id="fsBtn">全画面にする</button></div>
+    <div class="keys" style="margin-top:8px">
+      <kbd>→</kbd><kbd>Space</kbd> 次のスライド ／ <kbd>←</kbd> 前のスライド<br>
+      <kbd>F</kbd> 全画面 ／ <kbd>C</kbd> コメント表示切替 ／ <kbd>H</kbd> 設定
+    </div>
+  </aside>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var NTFY = "https://ntfy.sh/";
+  var COLORS = { w: "#ffffff", r: "#ff4d4d", y: "#ffe14d", g: "#5cff7a", b: "#5cc8ff", p: "#ff7ad9", o: "#ffa64d" };
+  var SIZES = { s: 0.75, m: 1, l: 1.45 };
+  var MAXLEN = 50;
+
+  var params = new URLSearchParams(location.search);
+  var room = (params.get("room") || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
+  var isScreen = params.get("screen") === "1";
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  function baseUrl() { return location.origin + location.pathname; }
+  function links(r) {
+    var b = baseUrl() + "?room=" + encodeURIComponent(r);
+    return { post: b, screen: b + "&screen=1", obs: b + "&screen=1&bg=transparent&clean=1" };
+  }
+  function bindCopy(root) {
+    root.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var inp = $(btn.getAttribute("data-copy"));
+        var done = function () { var t = btn.textContent; btn.textContent = "コピーしました"; setTimeout(function () { btn.textContent = t; }, 1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, function () { inp.select(); });
+        else { inp.select(); try { document.execCommand("copy"); done(); } catch (e) {} }
+      });
+    });
+  }
+  function clean(text) {
+    return String(text || "").replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAXLEN);
+  }
+  function publish(payload) {
+    return fetch(NTFY + room, { method: "POST", body: JSON.stringify(payload) }).then(function (r) {
+      if (!r.ok) { var e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+    });
+  }
+
+  /* =================== ホーム =================== */
+  function initHome() {
+    $("home").classList.remove("hidden");
+    if (location.protocol === "file:") $("fileWarn").classList.remove("hidden");
+    var show = function (r) {
+      room = r;
+      var l = links(r);
+      $("lnkPost").value = l.post; $("lnkScreen").value = l.screen; $("lnkObs").value = l.obs;
+      $("openScreen").href = l.screen;
+      $("links").classList.remove("hidden");
+    };
+    $("newRoom").onclick = function () {
+      var a = "abcdefghijkmnpqrstuvwxyz23456789", s = "", rnd = new Uint32Array(12);
+      crypto.getRandomValues(rnd);
+      for (var i = 0; i < 12; i++) s += a[rnd[i] % a.length];
+      show("nicozoom-" + s);
+    };
+    $("useRoom").onclick = function () {
+      var r = $("roomInput").value.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
+      if (r.length >= 6) show(r);
+    };
+    bindCopy($("home"));
+  }
+
+  /* =================== 参加者 =================== */
+  function initPost() {
+    $("post").classList.remove("hidden");
+    var color = "w", size = "m", cooling = false;
+    var colorsBox = $("colors");
+    Object.keys(COLORS).forEach(function (k) {
+      var b = document.createElement("button");
+      b.className = "chip" + (k === "w" ? " sel" : "");
+      b.style.background = COLORS[k];
+      b.title = k;
+      b.onclick = function () { color = k; colorsBox.querySelectorAll(".chip").forEach(function (c) { c.classList.remove("sel"); }); b.classList.add("sel"); };
+      colorsBox.appendChild(b);
+    });
+    $("sizes").querySelectorAll("button").forEach(function (b) {
+      b.onclick = function () { size = b.getAttribute("data-s"); $("sizes").querySelectorAll("button").forEach(function (x) { x.classList.remove("sel"); }); b.classList.add("sel"); };
+    });
+    var msg = $("msg"), status = $("postStatus");
+    msg.addEventListener("input", function () { $("cnt").textContent = msg.value.length; });
+    msg.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+    $("send").onclick = send;
+
+    function send() {
+      var text = clean(msg.value);
+      if (!text || cooling) return;
+      cooling = true; $("send").disabled = true;
+      status.textContent = "送信中…";
+      publish({ v: 1, c: text, col: color, s: size }).then(function () {
+        status.textContent = "送信しました";
+        msg.value = ""; $("cnt").textContent = "0";
+        var d = document.createElement("div"); d.textContent = text;
+        $("history").insertBefore(d, $("history").firstChild);
+      }).catch(function (e) {
+        status.textContent = e && e.status === 429 ? "送信が多すぎます。少し待ってからもう一度送ってください。" : "送信できませんでした。通信を確認してもう一度お試しください。";
+      }).then(function () {
+        setTimeout(function () { cooling = false; $("send").disabled = false; }, 2500);
+      });
+    }
+  }
+
+  /* =================== 発表画面 =================== */
+  function initScreen() {
+    document.body.classList.add("screen");
+    $("screen").classList.remove("hidden");
+    $("lnkPost2").value = links(room).post;
+    bindCopy($("screen"));
+    if (params.get("clean") === "1") document.body.classList.add("clean");
+
+    /* ---- 設定 ---- */
+    var cfg = {
+      dur: parseFloat(store.get("nz.dur", "6")),
+      fsz: parseFloat(store.get("nz.fsz", "5.5")),
+      opa: parseFloat(store.get("nz.opa", "1")),
+      ng: store.get("nz.ng", ""),
+      show: true
+    };
+    if (params.get("dur")) cfg.dur = parseFloat(params.get("dur")) || cfg.dur;
+    function bindRange(id, key, fmt) {
+      var el = $(id), out = $(id + "V");
+      el.value = cfg[key]; out.textContent = fmt(cfg[key]);
+      el.addEventListener("input", function () { cfg[key] = parseFloat(el.value); out.textContent = fmt(cfg[key]); store.set("nz." + key, el.value); applyOpacity(); });
+    }
+    bindRange("dur", "dur", function (v) { return v + "秒"; });
+    bindRange("fsz", "fsz", function (v) { return String(v); });
+    bindRange("opa", "opa", function (v) { return Math.round(v * 100) + "%"; });
+    function applyOpacity() { $("layer").style.opacity = cfg.show ? cfg.opa : 0; }
+    applyOpacity();
+    $("ngInput").value = cfg.ng;
+    $("ngInput").addEventListener("input", function () { cfg.ng = $("ngInput").value; store.set("nz.ng", cfg.ng); });
+    function ngWords() { return cfg.ng.split(/[,、，]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean); }
+    function isNg(text) { var t = text.toLowerCase(); return ngWords().some(function (w) { return t.indexOf(w) !== -1; }); }
+
+    function toggleShow() { cfg.show = !cfg.show; $("toggleShow").textContent = cfg.show ? "コメント非表示" : "コメント表示"; applyOpacity(); }
+    $("toggleShow").onclick = toggleShow;
+    $("clearAll").onclick = function () { $("layer").innerHTML = ""; lanes.length = 0; };
+
+    /* ---- 背景モード ---- */
+    function setBg(mode) {
+      document.body.classList.remove("bg-green", "bg-transparent");
+      if (mode === "green") document.body.classList.add("bg-green");
+      if (mode === "transparent") document.body.classList.add("bg-transparent");
+      $("slideBox").style.visibility = mode === "black" ? "visible" : "hidden";
+      $("bgModes").querySelectorAll("button").forEach(function (b) { b.classList.toggle("sel", b.getAttribute("data-bg") === mode); });
+    }
+    $("bgModes").querySelectorAll("button").forEach(function (b) { b.onclick = function () { setBg(b.getAttribute("data-bg")); }; });
+    setBg(params.get("bg") === "transparent" ? "transparent" : params.get("bg") === "green" ? "green" : "black");
+
+    /* ---- パネル・アイドル ---- */
+    var panel = $("panel");
+    function togglePanel(force) { panel.classList.toggle("open", force === undefined ? !panel.classList.contains("open") : force); }
+    $("gear").onclick = function (e) { e.stopPropagation(); togglePanel(true); };
+    $("closePanel").onclick = function () { togglePanel(false); };
+    var idleT;
+    function wake() { document.body.classList.remove("idle"); clearTimeout(idleT); idleT = setTimeout(function () { document.body.classList.add("idle"); }, 2500); }
+    document.addEventListener("mousemove", wake); wake();
+
+    function fullscreen() {
+      var el = document.documentElement;
+      if (document.fullscreenElement) { document.exitFullscreen && document.exitFullscreen(); return; }
+      var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen && el.webkitRequestFullscreen());
+      if (p && p.catch) p.catch(function () {});
+      togglePanel(false);
+    }
+    $("fsBtn").onclick = fullscreen;
+
+    /* ---- スライド ---- */
+    var slides = [], idx = 0, pdfDoc = null, cache = new Map(), showToken = 0, imgUrls = [];
+    if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    $("btnPdf").onclick = function () { $("filePdf").click(); };
+    $("btnImg").onclick = function () { $("fileImg").click(); };
+    $("filePdf").addEventListener("change", function (e) { var f = e.target.files[0]; if (f) loadPdf(f); e.target.value = ""; });
+    $("fileImg").addEventListener("change", function (e) { var fs = Array.from(e.target.files); if (fs.length) loadImages(fs); e.target.value = ""; });
+
+    function resetSlides() {
+      imgUrls.forEach(function (u) { URL.revokeObjectURL(u); }); imgUrls = [];
+      cache.clear(); pdfDoc = null; slides = []; idx = 0;
+    }
+    function loadPdf(file) {
+      if (!window.pdfjsLib) { $("slideInfo").textContent = "PDF読み込み用のライブラリを取得できませんでした。ネット接続を確認してください。"; return; }
+      $("slideInfo").textContent = "読み込み中…";
+      file.arrayBuffer().then(function (buf) { return pdfjsLib.getDocument({ data: buf }).promise; }).then(function (doc) {
+        resetSlides(); pdfDoc = doc;
+        for (var i = 1; i <= doc.numPages; i++) slides.push({ type: "pdf", n: i });
+        $("slideInfo").textContent = file.name + "（" + doc.numPages + "ページ）";
+        setBg("black"); showSlide();
+      }).catch(function () { $("slideInfo").textContent = "PDFを読み込めませんでした。"; });
+    }
+    function loadImages(files) {
+      resetSlides();
+      files.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }); });
+      files.forEach(function (f) { var u = URL.createObjectURL(f); imgUrls.push(u); slides.push({ type: "img", url: u }); });
+      $("slideInfo").textContent = files.length + "枚の画像（ファイル名順）";
+      setBg("black"); showSlide();
+    }
+    function renderPdf(n) {
+      var dpr = window.devicePixelRatio || 1;
+      var key = n + "@" + innerWidth + "x" + innerHeight + "@" + dpr;
+      if (cache.has(key)) return cache.get(key);
+      var p = pdfDoc.getPage(n).then(function (page) {
+        var v1 = page.getViewport({ scale: 1 });
+        var fit = Math.min(innerWidth / v1.width, innerHeight / v1.height);
+        var vp = page.getViewport({ scale: fit * dpr });
+        var c = document.createElement("canvas");
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        c.style.width = Math.floor(vp.width / dpr) + "px"; c.style.height = Math.floor(vp.height / dpr) + "px";
+        return page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise.then(function () { return c; });
+      });
+      cache.set(key, p);
+      if (cache.size > 12) cache.delete(cache.keys().next().value);
+      return p;
+    }
+    function showSlide() {
+      if (!slides.length) return;
+      var token = ++showToken, s = slides[idx], box = $("slideBox");
+      var put = function (el) { if (token !== showToken) return; box.innerHTML = ""; box.appendChild(el); };
+      if (s.type === "img") { var im = new Image(); im.src = s.url; put(im); }
+      else {
+        renderPdf(s.n).then(function (c) {
+          if (token !== showToken) return;
+          var copy = c; if (c.parentNode) { copy = c.cloneNode(); copy.getContext("2d").drawImage(c, 0, 0); copy.style.cssText = c.style.cssText; }
+          put(copy);
+          if (idx + 1 < slides.length) renderPdf(slides[idx + 1].n);
+        });
+      }
+      var pn = $("pageNo"); pn.textContent = (idx + 1) + " / " + slides.length; pn.classList.add("show");
+      clearTimeout(showSlide._t); showSlide._t = setTimeout(function () { pn.classList.remove("show"); }, 1200);
+    }
+    function go(d) { if (!slides.length) return; var n = Math.max(0, Math.min(slides.length - 1, idx + d)); if (n !== idx) { idx = n; showSlide(); } }
+    var rsT; window.addEventListener("resize", function () { clearTimeout(rsT); rsT = setTimeout(function () { if (pdfDoc) showSlide(); }, 200); });
+
+    $("stage").addEventListener("click", function (e) {
+      if (panel.classList.contains("open")) { togglePanel(false); return; }
+      go(e.clientX < innerWidth * 0.25 ? -1 : 1);
+    });
+    document.addEventListener("keydown", function (e) {
+      var tag = (e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea") { if (e.key === "Enter" && e.target.id === "testMsg") testSend(); return; }
+      var k = e.key;
+      if (k === "ArrowRight" || k === "ArrowDown" || k === "PageDown" || k === " " || k === "Enter") { e.preventDefault(); go(1); }
+      else if (k === "ArrowLeft" || k === "ArrowUp" || k === "PageUp" || k === "Backspace") { e.preventDefault(); go(-1); }
+      else if (k === "Home") { idx = 0; showSlide(); }
+      else if (k === "End") { idx = Math.max(0, slides.length - 1); showSlide(); }
+      else if (k === "f" || k === "F") fullscreen();
+      else if (k === "c" || k === "C") toggleShow();
+      else if (k === "h" || k === "H") togglePanel();
+      else if (k === "Escape") togglePanel(false);
+    });
+
+    /* ---- コメントを流す ---- */
+    var layer = $("layer"), lanes = [];
+    var MAX_ON_SCREEN = 60;
+    window.__nzPickLane = pickLane;
+    function pickLane(now, W, w, D, nLanes) {
+      var vNew = (W + w) / D, best = -1, bestFree = Infinity;
+      for (var i = 0; i < nLanes; i++) {
+        var L = lanes[i];
+        if (!L) return i;
+        var vOld = (W + L.w) / L.D;
+        var tailIn = L.start + L.w / vOld;            // 前のコメントの末尾が画面に入りきる時刻
+        var oldGone = L.start + L.D;                  // 前のコメントが左端から消える時刻
+        var noCatch = now + W / vNew >= oldGone;      // 新コメントの先頭が左端に着くまでに前が消えるか
+        if (now >= tailIn && noCatch) return i;
+        var free = Math.max(tailIn, oldGone - W / vNew);
+        if (free < bestFree) { bestFree = free; best = i; }
+      }
+      return best;   // 全レーン埋まり：一番早く空くレーンに重ねる
+    }
+    function spawn(text, col, size) {
+      if (layer.childElementCount >= MAX_ON_SCREEN) return;
+      var W = innerWidth, H = innerHeight;
+      var base = Math.max(16, H * cfg.fsz / 100);
+      var fs = Math.round(base * (SIZES[size] || 1));
+      var laneH = Math.round(base * 1.25);
+      var nLanes = Math.max(1, Math.floor((H - 10) / laneH));
+      var el = document.createElement("div");
+      el.className = "cm"; el.textContent = text;
+      el.style.fontSize = fs + "px"; el.style.color = COLORS[col] || "#fff";
+      el.style.transform = "translateX(" + W + "px)";
+      layer.appendChild(el);
+      var w = el.offsetWidth, h = el.offsetHeight;
+      var D = cfg.dur * 1000, now = performance.now();
+      var lane = pickLane(now, W, w, D, nLanes);
+      var top = 5 + lane * laneH + (laneH - h) / 2;
+      el.style.top = Math.max(0, Math.min(H - h, top)) + "px";
+      lanes[lane] = { start: now, w: w, D: D };
+      var anim = el.animate([{ transform: "translateX(" + W + "px)" }, { transform: "translateX(" + (-w - 4) + "px)" }], { duration: D, easing: "linear" });
+      anim.onfinish = function () { el.remove(); };
+    }
+
+    var seen = new Set(), logBox = $("log"), logCount = 0;
+    function addLog(text, ng) {
+      if (logCount === 0) logBox.innerHTML = "";
+      logCount++;
+      var d = document.createElement("div"); d.textContent = text; if (ng) d.className = "ng";
+      logBox.insertBefore(d, logBox.firstChild);
+      while (logBox.childElementCount > 200) logBox.removeChild(logBox.lastChild);
+    }
+    function handle(raw) {
+      var ev; try { ev = JSON.parse(raw); } catch (e) { return; }
+      if (!ev || ev.event !== "message" || typeof ev.message !== "string") return;
+      if (ev.id) { if (seen.has(ev.id)) return; seen.add(ev.id); if (seen.size > 2000) seen.clear(); }
+      var p; try { p = JSON.parse(ev.message); } catch (e) { p = { c: ev.message }; }
+      var text = clean(p && p.c);
+      if (!text) return;
+      var col = COLORS[p.col] ? p.col : "w", size = SIZES[p.s] ? p.s : "m";
+      var ng = isNg(text);
+      addLog(text, ng);
+      if (!ng) spawn(text, col, size);
+    }
+
+    /* ---- 受信（ntfy.sh の SSE） ---- */
+    var conn = $("conn"), connText = $("connText"), es;
+    function setConn(state, text) { conn.className = state; connText.textContent = text; }
+    function connect() {
+      try { es = new EventSource(NTFY + room + "/sse"); } catch (e) { setConn("off", "接続できません"); return; }
+      es.onopen = function () { setConn("on", "受信中"); };
+      es.onmessage = function (e) { handle(e.data); };
+      es.onerror = function () { setConn("off", "再接続中…"); };
+    }
+    connect();
+
+    function testSend() {
+      var t = clean($("testMsg").value); if (!t) return;
+      $("testSend").disabled = true;
+      publish({ v: 1, c: t, col: "w", s: "m" }).then(function () { $("testMsg").value = ""; })
+        .catch(function () { addLog("（テスト送信に失敗しました）", true); })
+        .then(function () { $("testSend").disabled = false; });
+    }
+    $("testSend").onclick = testSend;
+  }
+
+  if (!room) initHome();
+  else if (isScreen) initScreen();
+  else initPost();
+})();
+</script>
+</body>
+</html>
