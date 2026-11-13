@@ -83,6 +83,43 @@
   #log .ng { color:#b91c1c; text-decoration:line-through; }
   .keys { font-size:12px; color:var(--muted); line-height:1.8; }
   kbd { background:#f1f3f5; border:1px solid var(--line); border-radius:4px; padding:0 5px; font-size:11px; }
+
+  /* ---------- 履歴（スマホ用） ---------- */
+  #logv { max-width:680px; margin:0 auto; padding-bottom:60px; }
+  #lvHead { position:sticky; top:0; z-index:5; background:var(--bg); padding:14px 14px 10px; border-bottom:1px solid var(--line); }
+  #lvHead h1 { font-size:18px; margin:0; display:flex; justify-content:space-between; align-items:center; }
+  #lvConn { font-size:12px; font-weight:400; color:var(--muted); }
+  #lvConn .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#aaa; margin-right:5px; }
+  #lvConn.on .dot { background:#22c55e; } #lvConn.off .dot { background:#ef4444; }
+  #lvCount { font-size:13px; color:var(--muted); margin:4px 0 8px; }
+  .lvBar { display:flex; gap:6px; flex-wrap:wrap; }
+  .lvBar button { padding:6px 11px; font-size:13px; border-radius:20px; }
+  .lvBar button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #lvSettings { margin-top:10px; font-size:13px; }
+  #lvSettings summary { color:var(--muted); cursor:pointer; }
+  #lvSettings .in { padding:8px 0 2px; display:grid; gap:8px; }
+  #lvList { background:#fff; }
+  .it { display:flex; gap:12px; align-items:flex-start; padding:13px 14px; border-bottom:1px solid var(--line); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .it .tm { flex:none; width:44px; color:var(--muted); font-size:12px; padding-top:3px; font-variant-numeric:tabular-nums; }
+  .it .tx { flex:1; font-size:var(--lvfs,17px); line-height:1.5; word-break:break-word; }
+  .it .ck { flex:none; width:24px; height:24px; border-radius:50%; border:2px solid #cfd4db; display:flex; align-items:center; justify-content:center; color:#fff; font-size:13px; margin-top:1px; }
+  .it.done { background:#f7f8fa; }
+  .it.done .tx { color:#9aa1ab; }
+  .it.done .ck { background:#22c55e; border-color:#22c55e; }
+  .it.ng .tx { color:#b91c1c; text-decoration:line-through; }
+  .it.ng .tm::after { content:"NG"; display:block; color:#b91c1c; font-weight:700; }
+  .it.hid { display:none; }
+  .it.fresh { animation:fresh 2.5s ease-out; }
+  @keyframes fresh { from { background:#fff3c4; } to { background:#fff; } }
+  #lvEmpty { text-align:center; color:var(--muted); padding:40px 20px; line-height:1.8; font-size:14px; }
+  #lvNew { position:fixed; left:50%; transform:translateX(-50%); top:118px; z-index:6; background:var(--accent); color:#fff; border:none; border-radius:20px; padding:7px 16px; font-weight:600; box-shadow:0 4px 12px rgba(0,0,0,.2); }
+  .qrBox { margin-top:8px; }
+  .qrBox img, .qrBox canvas { width:140px; height:140px; }
+  #qrOverlay { position:fixed; inset:0; z-index:50; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:20px; text-align:center; }
+  #qrOverlay h2 { font-size:clamp(22px,4vw,44px); margin:0; }
+  #qrOverlay .big img, #qrOverlay .big canvas { width:min(60vh,80vw); height:min(60vh,80vw); }
+  #qrOverlay .url { font-size:clamp(13px,1.8vw,20px); color:var(--muted); word-break:break-all; max-width:90vw; }
+  #qrOverlay .close { position:fixed; top:14px; right:14px; }
 </style>
 </head>
 <body>
@@ -91,7 +128,7 @@
 <section id="home" class="hidden">
   <h1>コメントスクリーン</h1>
   <p>Zoomで画面共有中のスライドに、参加者からの匿名コメントをニコニコ動画のように流します。</p>
-  <div id="fileWarn" class="warn hidden">このファイルはパソコン上で直接開かれています。発表画面はこのままでも使えますが、<b>参加者用リンクを使うには、このファイルをGitHub Pagesなどにアップロードし、そのURLから開き直してください。</b></div>
+  <div id="fileWarn" class="warn hidden">このページは公開先（GitHub Pages）以外で開かれています。下に出るリンクは公開先のものなので、そのまま使えます。<b>ただし、このファイルの変更をGitHubにアップロードしていない場合は、公開先には反映されていません。</b></div>
   <div class="card">
     <h2>1. ルームを作る</h2>
     <button class="primary" id="newRoom">新しいルームを作る</button>
@@ -104,8 +141,13 @@
     <h2>2. リンク</h2>
     <div class="small" style="font-size:13px;color:var(--muted)">参加者用（Zoomのチャットに貼る）</div>
     <div class="linkrow"><input type="text" id="lnkPost" readonly><button data-copy="lnkPost">コピー</button></div>
+    <div id="qrPost" class="qrBox"></div>
+    <button id="bigQr" class="hidden" style="margin-top:6px">QRコードを大きく表示（画面共有で見せる用）</button>
     <div class="small" style="font-size:13px;color:var(--muted);margin-top:10px">発表画面（スライドを読み込み、全画面にして共有する）</div>
     <div class="linkrow"><input type="text" id="lnkScreen" readonly><a id="openScreen" target="_blank"><button class="primary">開く</button></a></div>
+    <div class="small" style="font-size:13px;color:var(--muted);margin-top:10px">履歴（発表者のスマホで開く。参加者には配らない）</div>
+    <div class="linkrow"><input type="text" id="lnkLog" readonly><button data-copy="lnkLog">コピー</button></div>
+    <div id="qrBox" class="qrBox"></div>
     <div class="small" style="font-size:13px;color:var(--muted);margin-top:10px">OBS用（背景が透明でコメントだけ表示。PowerPointの画面に重ねる）</div>
     <div class="linkrow"><input type="text" id="lnkObs" readonly><button data-copy="lnkObs">コピー</button></div>
   </div>
@@ -138,6 +180,7 @@
 
     <h3>参加者用リンク</h3>
     <div class="linkrow"><input type="text" id="lnkPost2" readonly><button data-copy="lnkPost2">コピー</button></div>
+    <div class="row"><button id="bigQr2">QRコードを大きく表示</button></div>
 
     <h3>背景</h3>
     <div class="row">
@@ -180,6 +223,28 @@
   </aside>
 </section>
 
+<!-- 履歴（スマホ用） -->
+<section id="logv" class="hidden">
+  <div id="lvHead">
+    <h1>コメント履歴 <span id="lvConn"><span class="dot"></span><span id="lvConnText">接続中…</span></span></h1>
+    <div id="lvCount">0件</div>
+    <div class="lvBar">
+      <button id="lvOpen">未対応のみ</button>
+      <button id="lvNg">NGも表示</button>
+      <button id="lvWake">画面を消さない</button>
+    </div>
+    <details id="lvSettings"><summary>設定</summary><div class="in">
+      <label>NGワード（カンマ区切り）<input type="text" id="lvNgInput" placeholder="例：バカ,死ね"></label>
+      <label>文字の大きさ <input type="range" id="lvFs" min="13" max="26" value="17"></label>
+      <button id="lvClearDone">対応済みのチェックをすべて外す</button>
+    </div></details>
+  </div>
+  <button id="lvNew" class="hidden">↑ 新着コメント</button>
+  <div id="lvList"></div>
+  <div id="lvEmpty">まだコメントはありません。<br><span style="font-size:12px">直近12時間ほどのコメントは、あとから開いても表示されます。</span></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 (function () {
@@ -198,10 +263,13 @@
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
 
-  function baseUrl() { return location.origin + location.pathname; }
+  // 公開先。プレビューやパソコン上で直接開いたときは、ここを使ってリンクを作る
+  var PUBLIC_URL = "https://harukumc328-max.github.io/nico-comments/";
+  function isPublished() { return /^https?:$/.test(location.protocol) && location.origin && location.origin !== "null"; }
+  function baseUrl() { return isPublished() ? location.origin + location.pathname : PUBLIC_URL; }
   function links(r) {
     var b = baseUrl() + "?room=" + encodeURIComponent(r);
-    return { post: b, screen: b + "&screen=1", obs: b + "&screen=1&bg=transparent&clean=1" };
+    return { post: b, screen: b + "&screen=1", obs: b + "&screen=1&bg=transparent&clean=1", log: b + "&log=1" };
   }
   function bindCopy(root) {
     root.querySelectorAll("[data-copy]").forEach(function (btn) {
@@ -222,15 +290,49 @@
     });
   }
 
+  /* QRコード（ライブラリを読めないときは表示しない） */
+  function makeQR(box, text, size, caption) {
+    box.innerHTML = "";
+    if (!window.QRCode) return false;
+    try {
+      new QRCode(box, { text: text, width: size, height: size, correctLevel: QRCode.CorrectLevel.M });
+      if (caption) {
+        var cap = document.createElement("div");
+        cap.style.cssText = "font-size:12px;color:var(--muted)";
+        cap.textContent = caption; box.appendChild(cap);
+      }
+      return true;
+    } catch (e) { box.innerHTML = ""; return false; }
+  }
+  function showBigQR(url) {
+    var ov = document.createElement("div"); ov.id = "qrOverlay";
+    var h = document.createElement("h2"); h.textContent = "スマホで読み取って、匿名でコメントしよう";
+    var big = document.createElement("div"); big.className = "big";
+    var u = document.createElement("div"); u.className = "url"; u.textContent = url;
+    var hint = document.createElement("div"); hint.style.cssText = "font-size:14px;color:var(--muted)"; hint.textContent = "名前は表示されません";
+    var c = document.createElement("button"); c.className = "close"; c.textContent = "閉じる (Esc)";
+    ov.appendChild(c); ov.appendChild(h); ov.appendChild(big); ov.appendChild(hint); ov.appendChild(u);
+    document.body.appendChild(ov);
+    makeQR(big, url, 600, "");
+    var close = function () { ov.remove(); document.removeEventListener("keydown", esc); };
+    var esc = function (e) { if (e.key === "Escape") close(); };
+    c.onclick = close; document.addEventListener("keydown", esc);
+  }
+
   /* =================== ホーム =================== */
   function initHome() {
     $("home").classList.remove("hidden");
-    if (location.protocol === "file:") $("fileWarn").classList.remove("hidden");
+    if (!isPublished()) $("fileWarn").classList.remove("hidden");
     var show = function (r) {
       room = r;
       var l = links(r);
       $("lnkPost").value = l.post; $("lnkScreen").value = l.screen; $("lnkObs").value = l.obs;
       $("openScreen").href = l.screen;
+      $("lnkLog").value = l.log;
+      var okPost = makeQR($("qrPost"), l.post, 280, "スマホのカメラで読み取るとコメント投稿ページが開きます");
+      makeQR($("qrBox"), l.log, 280, "スマホのカメラで読み取ると履歴ページが開きます");
+      $("bigQr").classList.toggle("hidden", !okPost);
+      $("bigQr").onclick = function () { showBigQR(l.post); };
       $("links").classList.remove("hidden");
     };
     $("newRoom").onclick = function () {
@@ -290,6 +392,8 @@
     document.body.classList.add("screen");
     $("screen").classList.remove("hidden");
     $("lnkPost2").value = links(room).post;
+    if (!window.QRCode) $("bigQr2").classList.add("hidden");
+    $("bigQr2").onclick = function () { panel.classList.remove("open"); showBigQR(links(room).post); };
     bindCopy($("screen"));
     if (params.get("clean") === "1") document.body.classList.add("clean");
 
@@ -516,7 +620,108 @@
     $("testSend").onclick = testSend;
   }
 
+  /* =================== 履歴（スマホ用） =================== */
+  function initLog() {
+    $("logv").classList.remove("hidden");
+    document.title = "コメント履歴";
+    var list = $("lvList"), items = [], byId = {}, onlyOpen = false, showNg = false;
+    var doneKey = "nz.done." + room, done = {};
+    try { done = JSON.parse(store.get(doneKey, "{}")) || {}; } catch (e) { done = {}; }
+    var ngText = store.get("nz.ng", "");
+    $("lvNgInput").value = ngText;
+    var fs = store.get("nz.lvfs", "17");
+    $("lvFs").value = fs; document.documentElement.style.setProperty("--lvfs", fs + "px");
+
+    function ngList() { return ngText.split(/[,、，]/).map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean); }
+    function isNg(t) { var x = t.toLowerCase(); return ngList().some(function (w) { return x.indexOf(w) !== -1; }); }
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function saveDone() { store.set(doneKey, JSON.stringify(done)); }
+
+    function apply(it) {
+      it.el.classList.toggle("done", !!done[it.id]);
+      it.el.classList.toggle("ng", it.ng);
+      it.el.classList.toggle("hid", (onlyOpen && !!done[it.id]) || (it.ng && !showNg));
+    }
+    function updateCount() {
+      var total = 0, open = 0;
+      items.forEach(function (it) { if (!it.ng) { total++; if (!done[it.id]) open++; } });
+      $("lvCount").textContent = total + "件（未対応 " + open + "件）";
+      var visible = items.some(function (it) { return !it.el.classList.contains("hid"); });
+      $("lvEmpty").classList.toggle("hidden", visible);
+    }
+    function add(id, time, text, live) {
+      if (byId[id]) return;
+      var el = document.createElement("div");
+      el.className = "it";
+      var d = new Date((time || Date.now() / 1000) * 1000);
+      var tm = document.createElement("div"); tm.className = "tm"; tm.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
+      var tx = document.createElement("div"); tx.className = "tx"; tx.textContent = text;
+      var ck = document.createElement("div"); ck.className = "ck"; ck.textContent = "✓";
+      el.appendChild(tm); el.appendChild(tx); el.appendChild(ck);
+      var it = { id: id, time: time || 0, el: el, text: text, ng: isNg(text) };
+      el.addEventListener("click", function () {
+        if (done[it.id]) delete done[it.id]; else done[it.id] = 1;
+        saveDone(); apply(it); updateCount();
+      });
+      byId[id] = it;
+      // 新しい順に並べる（過去分が後から届いても時刻順を保つ）
+      var i = 0; while (i < items.length && items[i].time > it.time) i++;
+      items.splice(i, 0, it);
+      list.insertBefore(el, i + 1 < items.length ? items[i + 1].el : null);
+      apply(it); updateCount();
+      if (live && !it.ng) {
+        el.classList.add("fresh");
+        if (window.scrollY > 120) $("lvNew").classList.remove("hidden");
+      }
+    }
+    function handle(raw, live) {
+      var ev; try { ev = JSON.parse(raw); } catch (e) { return; }
+      if (!ev || ev.event !== "message" || typeof ev.message !== "string") return;
+      var p; try { p = JSON.parse(ev.message); } catch (e) { p = { c: ev.message }; }
+      var text = clean(p && p.c);
+      if (!text) return;
+      add(ev.id || ("t" + Math.random()), ev.time, text, live);
+    }
+
+    $("lvOpen").onclick = function () { onlyOpen = !onlyOpen; this.classList.toggle("on", onlyOpen); items.forEach(apply); updateCount(); };
+    $("lvNg").onclick = function () { showNg = !showNg; this.classList.toggle("on", showNg); items.forEach(apply); updateCount(); };
+    $("lvNgInput").addEventListener("input", function () {
+      ngText = this.value; store.set("nz.ng", ngText);
+      items.forEach(function (it) { it.ng = isNg(it.text); apply(it); }); updateCount();
+    });
+    $("lvFs").addEventListener("input", function () { document.documentElement.style.setProperty("--lvfs", this.value + "px"); store.set("nz.lvfs", this.value); });
+    $("lvClearDone").onclick = function () { done = {}; saveDone(); items.forEach(apply); updateCount(); };
+    $("lvNew").onclick = function () { window.scrollTo({ top: 0, behavior: "smooth" }); this.classList.add("hidden"); };
+    window.addEventListener("scroll", function () { if (window.scrollY < 60) $("lvNew").classList.add("hidden"); });
+
+    // 画面を消さない（対応している端末のみ）
+    var lock = null, wantLock = false;
+    function requestLock() {
+      if (!("wakeLock" in navigator)) return Promise.reject();
+      return navigator.wakeLock.request("screen").then(function (l) { lock = l; });
+    }
+    $("lvWake").onclick = function () {
+      var b = this;
+      if (wantLock) { wantLock = false; b.classList.remove("on"); if (lock) { lock.release(); lock = null; } return; }
+      requestLock().then(function () { wantLock = true; b.classList.add("on"); })
+        .catch(function () { b.textContent = "この端末は非対応"; b.disabled = true; });
+    };
+    document.addEventListener("visibilitychange", function () { if (wantLock && document.visibilityState === "visible") requestLock().catch(function () {}); });
+
+    // 受信：since=all で直近のキャッシュ分（ntfy.sh は約12時間）も取得
+    var conn = $("lvConn"), ct = $("lvConnText"), firstOpen = Date.now();
+    function setConn(s, t) { conn.className = s; ct.textContent = t; }
+    try {
+      var es = new EventSource(NTFY + room + "/sse?since=all");
+      es.onopen = function () { setConn("on", "受信中"); };
+      es.onmessage = function (e) { handle(e.data, Date.now() - firstOpen > 3000); };
+      es.onerror = function () { setConn("off", "再接続中…"); };
+    } catch (e) { setConn("off", "接続できません"); }
+    updateCount();
+  }
+
   if (!room) initHome();
+  else if (params.get("log") === "1") initLog();
   else if (isScreen) initScreen();
   else initPost();
 })();
