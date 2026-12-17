@@ -249,7 +249,9 @@
 <script>
 (function () {
   "use strict";
-  var NTFY = "https://ntfy.sh/";
+  // 中継サーバー（ntfy 互換）。上から順に送信を試し、受信は全部から受け取る
+  // ※2026年12月、ntfy.sh が他サイトのページからの送信を受け付けなくなったため、ほかの公開サーバーを先に使う
+  var SERVERS = ["https://ntfy.envs.net/", "https://ntfy.mzte.de/", "https://ntfy.sh/"];
   var COLORS = { w: "#ffffff", r: "#ff4d4d", y: "#ffe14d", g: "#5cff7a", b: "#5cc8ff", p: "#ff7ad9", o: "#ffa64d" };
   var SIZES = { s: 0.75, m: 1, l: 1.45 };
   var MAXLEN = 50;
@@ -284,10 +286,44 @@
   function clean(text) {
     return String(text || "").replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAXLEN);
   }
-  function publish(payload) {
-    return fetch(NTFY + room, { method: "POST", body: JSON.stringify(payload) }).then(function (r) {
+  function newId() {
+    var a = "abcdefghijkmnpqrstuvwxyz23456789", s = "", rnd = new Uint32Array(10);
+    crypto.getRandomValues(rnd);
+    for (var i = 0; i < 10; i++) s += a[rnd[i] % a.length];
+    return s;
+  }
+  function postTo(base, body) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : null;
+    return fetch(base + room, { method: "POST", body: body, signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      if (timer) clearTimeout(timer);
       if (!r.ok) { var e = new Error("HTTP " + r.status); e.status = r.status; throw e; }
+    }, function (err) { if (timer) clearTimeout(timer); throw err; });
+  }
+  // 送れるサーバーが見つかるまで順に試す（同じコメントは i で重複を除く）
+  function publish(payload) {
+    payload.i = payload.i || newId();
+    var body = JSON.stringify(payload), idx = 0, last = null;
+    function next() {
+      if (idx >= SERVERS.length) return Promise.reject(last || new Error("no server"));
+      var base = SERVERS[idx++];
+      return postTo(base, body).catch(function (e) { last = e; return next(); });
+    }
+    return next();
+  }
+  // 受信：全サーバーに接続し、どれか1つでもつながっていれば「受信中」
+  function subscribeAll(path, onMsg, setConn) {
+    var open = 0, list = [];
+    SERVERS.forEach(function (base) {
+      var es, isOpen = false;
+      try { es = new EventSource(base + room + path); } catch (e) { return; }
+      es.onopen = function () { if (!isOpen) { isOpen = true; open++; } setConn("on", "受信中"); };
+      es.onmessage = function (e) { onMsg(e.data, base); };
+      es.onerror = function () { if (isOpen) { isOpen = false; open--; } if (open <= 0) setConn("off", "再接続中…"); };
+      list.push(es);
     });
+    if (!list.length) setConn("off", "接続できません");
+    return list;
   }
 
   /* QRコード（ライブラリを読めないときは表示しない） */
@@ -586,11 +622,12 @@
       logBox.insertBefore(d, logBox.firstChild);
       while (logBox.childElementCount > 200) logBox.removeChild(logBox.lastChild);
     }
-    function handle(raw) {
+    function handle(raw, base) {
       var ev; try { ev = JSON.parse(raw); } catch (e) { return; }
       if (!ev || ev.event !== "message" || typeof ev.message !== "string") return;
-      if (ev.id) { if (seen.has(ev.id)) return; seen.add(ev.id); if (seen.size > 2000) seen.clear(); }
       var p; try { p = JSON.parse(ev.message); } catch (e) { p = { c: ev.message }; }
+      var key = (p && p.i) ? "i:" + p.i : (ev.id ? (base || "") + ev.id : "");
+      if (key) { if (seen.has(key)) return; seen.add(key); if (seen.size > 2000) seen.clear(); }
       var text = clean(p && p.c);
       if (!text) return;
       var col = COLORS[p.col] ? p.col : "w", size = SIZES[p.s] ? p.s : "m";
@@ -599,16 +636,10 @@
       if (!ng) spawn(text, col, size);
     }
 
-    /* ---- 受信（ntfy.sh の SSE） ---- */
-    var conn = $("conn"), connText = $("connText"), es;
+    /* ---- 受信（ntfy 互換サーバーの SSE） ---- */
+    var conn = $("conn"), connText = $("connText");
     function setConn(state, text) { conn.className = state; connText.textContent = text; }
-    function connect() {
-      try { es = new EventSource(NTFY + room + "/sse"); } catch (e) { setConn("off", "接続できません"); return; }
-      es.onopen = function () { setConn("on", "受信中"); };
-      es.onmessage = function (e) { handle(e.data); };
-      es.onerror = function () { setConn("off", "再接続中…"); };
-    }
-    connect();
+    subscribeAll("/sse", handle, setConn);
 
     function testSend() {
       var t = clean($("testMsg").value); if (!t) return;
@@ -680,7 +711,7 @@
       var p; try { p = JSON.parse(ev.message); } catch (e) { p = { c: ev.message }; }
       var text = clean(p && p.c);
       if (!text) return;
-      add(ev.id || ("t" + Math.random()), ev.time, text, live);
+      add((p && p.i) ? "i:" + p.i : (ev.id || ("t" + Math.random())), ev.time, text, live);
     }
 
     $("lvOpen").onclick = function () { onlyOpen = !onlyOpen; this.classList.toggle("on", onlyOpen); items.forEach(apply); updateCount(); };
@@ -708,15 +739,10 @@
     };
     document.addEventListener("visibilitychange", function () { if (wantLock && document.visibilityState === "visible") requestLock().catch(function () {}); });
 
-    // 受信：since=all で直近のキャッシュ分（ntfy.sh は約12時間）も取得
+    // 受信：since=all で直近のキャッシュ分（サーバーによって約12時間）も取得
     var conn = $("lvConn"), ct = $("lvConnText"), firstOpen = Date.now();
     function setConn(s, t) { conn.className = s; ct.textContent = t; }
-    try {
-      var es = new EventSource(NTFY + room + "/sse?since=all");
-      es.onopen = function () { setConn("on", "受信中"); };
-      es.onmessage = function (e) { handle(e.data, Date.now() - firstOpen > 3000); };
-      es.onerror = function () { setConn("off", "再接続中…"); };
-    } catch (e) { setConn("off", "接続できません"); }
+    subscribeAll("/sse?since=all", function (data) { handle(data, Date.now() - firstOpen > 3000); }, setConn);
     updateCount();
   }
 
